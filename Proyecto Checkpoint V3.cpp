@@ -1,21 +1,26 @@
-#include <iostream>   
-#include <string>     
-#include <vector>     
-#include <iomanip>    
-#include <fstream>    
-
+#include <iostream>
+#include <string>
+#include <vector>
+#include <iomanip>
+#include <fstream>
 using namespace std;
 
+// Rango permitido para las calificaciones. Si su escala es de 0 a 10,
+// solo hay que cambiar CALIF_MAX a 10.
+const float CALIF_MIN = 0;
+const float CALIF_MAX = 100;
 
-struct Alumno
+struct Carrera
 {
     string nombre;
-    string matricula;
-    float calif[3]; 
-    float promedio;
-    int grupo;          
+    string clave;
 };
 
+struct Grupo
+{
+    string nombre;
+    int carrera;        // Indice de la carrera dentro del vector carreras
+};
 
 struct Maestro
 {
@@ -23,11 +28,13 @@ struct Maestro
     string materia;
 };
 
-
-struct Grupo
+struct Alumno
 {
     string nombre;
-    string carrera;
+    string matricula;
+    float calif[3];
+    float promedio;
+    int grupo;          // Indice del grupo dentro del vector grupos
 };
 
 // FUNCIONES PARA LEER DATOS DEL TECLADO
@@ -56,6 +63,26 @@ float leerNumero(string mensaje)
 }
 
 /*
+ * leerNumeroRango
+ * Igual que leerNumero, pero ademas vuelve a pedir el dato hasta que
+ * este entre minimo y maximo (incluidos).
+ * Parametros: mensaje - texto que se muestra al usuario.
+ *             minimo, maximo - limites permitidos.
+ * Regresa: el numero capturado, ya dentro del rango.
+ */
+float leerNumeroRango(string mensaje, float minimo, float maximo)
+{
+    float valor = leerNumero(mensaje);
+
+    while (valor < minimo || valor > maximo)
+    {
+        cout << "Debe estar entre " << minimo << " y " << maximo << ". ";
+        valor = leerNumero(mensaje);
+    }
+    return valor;
+}
+
+/*
  * leerTextoTeclado
  * Muestra un mensaje y lee una linea completa de texto (con espacios).
  * Parametro: mensaje - texto que se muestra al usuario.
@@ -70,6 +97,51 @@ string leerTextoTeclado(string mensaje)
     return texto;
 }
 
+// FUNCIONES DE APOYO
+
+/*
+ * nombreCarreraDeGrupo
+ * Obtiene el nombre de la carrera a la que pertenece un grupo, revisando
+ * que los dos indices sean validos para no salirse de los vectores.
+ * Parametros: indiceGrupo - posicion del grupo en el vector grupos.
+ *             grupos, carreras - vectores con los datos.
+ * Regresa: el nombre de la carrera, o "(sin carrera)" si algo no es valido.
+ */
+string nombreCarreraDeGrupo(int indiceGrupo, vector<Grupo>& grupos, vector<Carrera>& carreras)
+{
+    if (indiceGrupo < 0 || indiceGrupo >= (int)grupos.size())
+    {
+        return "(sin carrera)";
+    }
+
+    int indiceCarrera = grupos[indiceGrupo].carrera;
+
+    if (indiceCarrera < 0 || indiceCarrera >= (int)carreras.size())
+    {
+        return "(sin carrera)";
+    }
+
+    return carreras[indiceCarrera].nombre;
+}
+
+/*
+ * buscarMatricula
+ * Busca un alumno por su matricula.
+ * Parametros: alumnos - vector donde se busca.
+ *             matricula - matricula a buscar.
+ * Regresa: la posicion del alumno, o -1 si no existe.
+ */
+int buscarMatricula(vector<Alumno>& alumnos, string matricula)
+{
+    for (int i = 0; i < (int)alumnos.size(); i++)
+    {
+        if (alumnos[i].matricula == matricula)
+        {
+            return i;
+        }
+    }
+    return -1;
+}
 
 // FUNCIONES PARA LEER DATOS DE datos.txt
 
@@ -108,7 +180,7 @@ string leerTexto(ifstream& archivo)
  * leerDato
  * Lee un dato numerico del archivo (lo que va despues de "Etiqueta: ").
  * Se usa tanto para decimales (calificaciones) como para enteros
- * (cantidades y grupo); para los enteros se convierte con (int).
+ * (cantidades, grupo y carrera); para los enteros se convierte con (int).
  * Parametro: archivo - archivo abierto para lectura.
  * Regresa: el numero leido (0 si no pudo leerlo).
  */
@@ -124,13 +196,16 @@ float leerDato(ifstream& archivo)
 
 /*
  * guardarDatos
- * Escribe en datos.txt todos los grupos, maestros y alumnos que estan en
- * memoria. Si el archivo ya existe, se sobrescribe.
- * Parametros: alumnos, grupos, maestros - vectores con los datos a guardar.
+ * Escribe en datos.txt todas las carreras, grupos, maestros y alumnos que
+ * estan en memoria. Si el archivo ya existe, se sobrescribe.
+ * IMPORTANTE: el orden en que se escribe aqui debe ser el mismo orden en
+ * que se lee en cargarDatos.
+ * Parametros: alumnos, grupos, maestros, carreras - vectores a guardar.
  */
 void guardarDatos(vector<Alumno>& alumnos,
     vector<Grupo>& grupos,
-    vector<Maestro>& maestros)
+    vector<Maestro>& maestros,
+    vector<Carrera>& carreras)
 {
     ofstream archivo("datos.txt");
 
@@ -141,7 +216,18 @@ void guardarDatos(vector<Alumno>& alumnos,
         return;
     }
 
-    archivo << fixed << setprecision(2);    // Anadimos esto, para determinar la cantidad de decimales que queremos utilizar, en este caso utilizaremos 2 decimales
+    archivo << fixed << setprecision(2);    // Las calificaciones se guardan con 2 decimales
+
+    // ----- Seccion de carreras -----
+    archivo << "===== CARRERAS =====\n";
+    archivo << "Total de carreras: " << carreras.size() << "\n\n";
+
+    for (int i = 0; i < (int)carreras.size(); i++)
+    {
+        archivo << "Carrera " << i + 1 << "\n"
+            << "Nombre: " << carreras[i].nombre << "\n"
+            << "Clave: " << carreras[i].clave << "\n\n";
+    }
 
     // ----- Seccion de grupos -----
     archivo << "===== GRUPOS =====\n";
@@ -151,7 +237,8 @@ void guardarDatos(vector<Alumno>& alumnos,
     {
         archivo << "Grupo " << i + 1 << "\n"
             << "Nombre: " << grupos[i].nombre << "\n"
-            << "Carrera: " << grupos[i].carrera << "\n\n";
+            << "Numero de carrera: " << grupos[i].carrera + 1 << "\n"    // En el archivo empieza en 1
+            << "Carrera: " << nombreCarreraDeGrupo(i, grupos, carreras) << "\n\n";
     }
 
     // ----- Seccion de maestros -----
@@ -172,13 +259,6 @@ void guardarDatos(vector<Alumno>& alumnos,
     for (int i = 0; i < (int)alumnos.size(); i++)
     {
         Alumno& a = alumnos[i];             // Referencia para escribir mas corto
-        string carrera = "(sin grupo)";
-
-        // La carrera se obtiene del grupo del alumno (si el grupo es valido)
-        if (a.grupo >= 0 && a.grupo < (int)grupos.size())
-        {
-            carrera = grupos[a.grupo].carrera;
-        }
 
         archivo << "Alumno " << i + 1 << "\n"
             << "Nombre: " << a.nombre << "\n"
@@ -188,7 +268,7 @@ void guardarDatos(vector<Alumno>& alumnos,
             << "Calificacion 3: " << a.calif[2] << "\n"
             << "Promedio: " << a.promedio << "\n"
             << "Grupo: " << a.grupo + 1 << "\n"      // En el archivo el grupo empieza en 1
-            << "Carrera: " << carrera << "\n\n";
+            << "Carrera: " << nombreCarreraDeGrupo(a.grupo, grupos, carreras) << "\n\n";
     }
 
     cout << "\nDatos guardados correctamente.\n";
@@ -199,11 +279,12 @@ void guardarDatos(vector<Alumno>& alumnos,
  * Lee datos.txt y llena los vectores con lo que encuentre, reemplazando
  * lo que hubiera en memoria. Si el archivo no existe, no hace nada.
  * Si el archivo esta danado, avisa y deja intactos los datos en memoria.
- * Parametros: alumnos, grupos, maestros - vectores que se van a llenar.
+ * Parametros: alumnos, grupos, maestros, carreras - vectores a llenar.
  */
 void cargarDatos(vector<Alumno>& alumnos,
     vector<Grupo>& grupos,
-    vector<Maestro>& maestros)
+    vector<Maestro>& maestros,
+    vector<Carrera>& carreras)
 {
     ifstream archivo("datos.txt");
 
@@ -216,18 +297,37 @@ void cargarDatos(vector<Alumno>& alumnos,
 
     // Se lee primero a vectores temporales: si el archivo esta danado
     // no se pierden los datos que ya estaban en memoria.
+    vector<Carrera> tmpCarreras;
     vector<Grupo> tmpGrupos;
     vector<Maestro> tmpMaestros;
     vector<Alumno> tmpAlumnos;
     int cantidad;
 
+    // Carreras
+    cantidad = (int)leerDato(archivo);              // "Total de carreras"
+    for (int i = 0; i < cantidad && archivo; i++)   // "&& archivo" corta si hubo error
+    {
+        Carrera c;
+        c.nombre = leerTexto(archivo);
+        c.clave = leerTexto(archivo);
+        tmpCarreras.push_back(c);
+    }
+
     // Grupos
     cantidad = (int)leerDato(archivo);              // "Total de grupos"
-    for (int i = 0; i < cantidad && archivo; i++)   // "&& archivo" corta si hubo error
+    for (int i = 0; i < cantidad && archivo; i++)
     {
         Grupo g;
         g.nombre = leerTexto(archivo);
-        g.carrera = leerTexto(archivo);
+        g.carrera = (int)leerDato(archivo) - 1;     // En el archivo empieza en 1; en memoria en 0
+        leerTexto(archivo);                         // "Carrera": solo informativa
+
+        // Si la carrera del grupo no existe, el archivo se considera danado
+        if (g.carrera < 0 || g.carrera >= (int)tmpCarreras.size())
+        {
+            archivo.setstate(ios::failbit);
+        }
+
         tmpGrupos.push_back(g);
     }
 
@@ -241,7 +341,6 @@ void cargarDatos(vector<Alumno>& alumnos,
         tmpMaestros.push_back(m);
     }
 
-   
     // Alumnos
     cantidad = (int)leerDato(archivo);              // "Total de alumnos"
     for (int i = 0; i < cantidad && archivo; i++)
@@ -260,7 +359,6 @@ void cargarDatos(vector<Alumno>& alumnos,
         // Si el grupo del alumno no existe, el archivo se considera danado
         if (a.grupo < 0 || a.grupo >= (int)tmpGrupos.size())
         {
-            a.grupo = -1;
             archivo.setstate(ios::failbit);
         }
 
@@ -275,6 +373,7 @@ void cargarDatos(vector<Alumno>& alumnos,
     }
 
     // Todo se leyo bien: ahora si se reemplazan los datos en memoria
+    carreras = tmpCarreras;
     grupos = tmpGrupos;
     maestros = tmpMaestros;
     alumnos = tmpAlumnos;
@@ -282,7 +381,77 @@ void cargarDatos(vector<Alumno>& alumnos,
     cout << "\nDatos cargados correctamente.\n";
 }
 
-// En este apartado se encuentra la parte del codigo encargada de generar el reporte en un archivo de texto llamado "reporte.txt
+// FUNCIONES DE REPORTES
+
+/*
+ * mostrarDatos
+ * Imprime en la terminal todas las carreras, grupos, maestros y alumnos.
+ * Si alguna lista esta vacia, lo indica.
+ * Parametros: alumnos, grupos, maestros, carreras - vectores a mostrar.
+ */
+void mostrarDatos(vector<Alumno>& alumnos,
+    vector<Grupo>& grupos,
+    vector<Maestro>& maestros,
+    vector<Carrera>& carreras)
+{
+    // ----- Carreras -----
+    cout << "\n===== CARRERAS =====\n";
+    if (carreras.empty())
+    {
+        cout << "No hay carreras registradas.\n";
+    }
+    for (int i = 0; i < (int)carreras.size(); i++)
+    {
+        cout << i + 1 << ". " << carreras[i].nombre
+            << " (" << carreras[i].clave << ")\n";
+    }
+
+    // ----- Grupos -----
+    cout << "\n===== GRUPOS =====\n";
+    if (grupos.empty())
+    {
+        cout << "No hay grupos registrados.\n";
+    }
+    for (int i = 0; i < (int)grupos.size(); i++)
+    {
+        cout << i + 1 << ". " << grupos[i].nombre
+            << " - " << nombreCarreraDeGrupo(i, grupos, carreras) << "\n";
+    }
+
+    // ----- Maestros -----
+    cout << "\n===== MAESTROS =====\n";
+    if (maestros.empty())
+    {
+        cout << "No hay maestros registrados.\n";
+    }
+    for (int i = 0; i < (int)maestros.size(); i++)
+    {
+        cout << i + 1 << ". " << maestros[i].nombre
+            << " - " << maestros[i].materia << "\n";
+    }
+
+    // ----- Alumnos -----
+    cout << "\n===== ALUMNOS =====\n";
+    if (alumnos.empty())
+    {
+        cout << "No hay alumnos registrados.\n";
+    }
+    for (int i = 0; i < (int)alumnos.size(); i++)
+    {
+        string nombreGrupo = "(sin grupo)";
+
+        if (alumnos[i].grupo >= 0 && alumnos[i].grupo < (int)grupos.size())
+        {
+            nombreGrupo = grupos[alumnos[i].grupo].nombre;
+        }
+
+        cout << "\nNombre: " << alumnos[i].nombre << "\n"
+            << "Matricula: " << alumnos[i].matricula << "\n"
+            << "Promedio: " << fixed << setprecision(2) << alumnos[i].promedio << "\n"
+            << "Grupo: " << nombreGrupo << "\n"
+            << "Carrera: " << nombreCarreraDeGrupo(alumnos[i].grupo, grupos, carreras) << "\n";
+    }
+}
 
 /*
  * generarReporte
@@ -362,14 +531,16 @@ int main()
 {
     int opcion;
 
-    // Los datos del sistema viven en estos tres vectores mientras el programa esta abierto. Para conservarlos hay que usar "Guardar datos".
-    
+    // Los datos del sistema viven en estos cuatro vectores mientras el
+    // programa esta abierto. Se guardan en datos.txt con la opcion 6 y
+    // tambien automaticamente al salir.
     vector<Alumno> alumnos;
     vector<Grupo> grupos;
     vector<Maestro> maestros;
+    vector<Carrera> carreras;
 
     // Al iniciar se cargan automaticamente los datos guardados existentes
-    cargarDatos(alumnos, grupos, maestros);
+    cargarDatos(alumnos, grupos, maestros, carreras);
 
     // Ciclo del menu: se repite hasta que el usuario elija salir del sistema
     do
@@ -378,17 +549,18 @@ int main()
             << "1. Capturar alumnos\n"
             << "2. Capturar grupos\n"
             << "3. Capturar maestros\n"
-            << "4. Mostrar reportes\n"
-            << "5. Guardar datos\n"
-            << "6. Cargar datos\n"
-            << "7. Generar reporte\n"
-            << "8. Salir\n";
+            << "4. Capturar carreras\n"
+            << "5. Mostrar datos\n"
+            << "6. Guardar datos\n"
+            << "7. Cargar datos\n"
+            << "8. Generar reporte\n"
+            << "9. Salir\n";
 
         opcion = (int)leerNumero("Opcion: ");
 
         switch (opcion)
         {
-            //  Opcion 1: capturar los datos de la estructura alumnos 
+        // ----- Opcion 1: capturar alumnos -----
         case 1:
         {
             // Un alumno necesita pertenecer a un grupo, asi que debe existir al menos uno
@@ -415,10 +587,18 @@ int main()
                 a.nombre = leerTextoTeclado("Nombre: ");
                 a.matricula = leerTextoTeclado("Matricula: ");
 
-                // Se capturan las 3 calificaciones y se van sumando
+                // No se permiten dos alumnos con la misma matricula
+                while (buscarMatricula(alumnos, a.matricula) != -1)
+                {
+                    cout << "Esa matricula ya existe. ";
+                    a.matricula = leerTextoTeclado("Matricula: ");
+                }
+
+                // Se capturan las 3 calificaciones (dentro del rango) y se van sumando
                 for (int j = 0; j < 3; j++)
                 {
-                    a.calif[j] = leerNumero("Calificacion " + to_string(j + 1) + ": ");
+                    a.calif[j] = leerNumeroRango("Calificacion " + to_string(j + 1) + ": ",
+                        CALIF_MIN, CALIF_MAX);
                     suma += a.calif[j];
                 }
 
@@ -429,15 +609,11 @@ int main()
                 for (int k = 0; k < (int)grupos.size(); k++)
                 {
                     cout << k + 1 << ". " << grupos[k].nombre
-                        << " - " << grupos[k].carrera << endl;
+                        << " - " << nombreCarreraDeGrupo(k, grupos, carreras) << endl;
                 }
 
                 // Solo se acepta un numero de grupo existente
-                int seleccion;
-                do
-                {
-                    seleccion = (int)leerNumero("Seleccione grupo: ");
-                } while (seleccion < 1 || seleccion >(int)grupos.size());
+                int seleccion = (int)leerNumeroRango("Seleccione grupo: ", 1, (float)grupos.size());
 
                 a.grupo = seleccion - 1;    // En memoria el indice empieza en 0
                 alumnos.push_back(a);
@@ -445,17 +621,35 @@ int main()
             break;
         }
 
-        // ----- Opcion 2: capturar los datos de la estructura grupo -----
+        // ----- Opcion 2: capturar un grupo -----
         case 2:
         {
+            // Un grupo necesita pertenecer a una carrera, asi que debe existir al menos una
+            if (carreras.empty())
+            {
+                cout << "\nPrimero capture una carrera.\n";
+                break;
+            }
+
             Grupo g;
             g.nombre = leerTextoTeclado("Nombre del grupo: ");
-            g.carrera = leerTextoTeclado("Carrera: ");
+
+            // Se muestran las carreras disponibles
+            cout << "\nCarreras disponibles:\n";
+            for (int k = 0; k < (int)carreras.size(); k++)
+            {
+                cout << k + 1 << ". " << carreras[k].nombre
+                    << " (" << carreras[k].clave << ")" << endl;
+            }
+
+            int seleccion = (int)leerNumeroRango("Seleccione carrera: ", 1, (float)carreras.size());
+
+            g.carrera = seleccion - 1;      // En memoria el indice empieza en 0
             grupos.push_back(g);
             break;
         }
 
-        // ----- Opcion 3: capturar los datos de la estructura maestro -----
+        // ----- Opcion 3: capturar un maestro -----
         case 3:
         {
             Maestro m;
@@ -465,53 +659,60 @@ int main()
             break;
         }
 
-        // ----- Opcion 4: se encarga de imprimir los datos en la terminal
+        // ----- Opcion 4: capturar una carrera -----
         case 4:
         {
-            cout << "\n===== ALUMNOS =====\n";
+            Carrera c;
+            c.nombre = leerTextoTeclado("Nombre de la carrera: ");
+            c.clave = leerTextoTeclado("Clave de la carrera: ");
+            carreras.push_back(c);
+            break;
+        }
 
-            for (int i = 0; i < (int)alumnos.size(); i++)
+        // ----- Opcion 5: imprimir todos los datos en la terminal -----
+        case 5:
+            mostrarDatos(alumnos, grupos, maestros, carreras);
+            break;
+
+        // ----- Opcion 6: guardar los datos en datos.txt -----
+        case 6:
+            guardarDatos(alumnos, grupos, maestros, carreras);
+            break;
+
+        // ----- Opcion 7: cargar los datos desde datos.txt -----
+        case 7:
+        {
+            // Se confirma porque cargar reemplaza lo que no se haya guardado
+            string respuesta = leerTextoTeclado("Se reemplazaran los datos en memoria. Continuar? (s/n): ");
+
+            if (respuesta == "s" || respuesta == "S")
             {
-                cout << "\nNombre: " << alumnos[i].nombre << endl
-                    << "Matricula: " << alumnos[i].matricula << endl
-                    << "Promedio: " << fixed << setprecision(2)
-                    << alumnos[i].promedio << endl;
-
-                // La carrera se toma del grupo en caso que sea valido 
-                if (alumnos[i].grupo >= 0 && alumnos[i].grupo < (int)grupos.size())
-                {
-                    cout << "Carrera: " << grupos[alumnos[i].grupo].carrera << endl;
-                }
+                cargarDatos(alumnos, grupos, maestros, carreras);
+            }
+            else
+            {
+                cout << "\nCarga cancelada.\n";
             }
             break;
         }
 
-        // ----- Opcion 5: se encarga de guardar los datos en el archivo de texto datos.txt -----
-        case 5:
-            guardarDatos(alumnos, grupos, maestros);
-            break;
-
-            // ----- Opcion 6: cargar los datos desde el archivo de texto datos.txt -----
-        case 6:
-            cargarDatos(alumnos, grupos, maestros);
-            break;
-
-            // ----- Opcion 7: genera el archivo de texto reporte.txt -----
-        case 7:
+        // ----- Opcion 8: generar el archivo reporte.txt -----
+        case 8:
             generarReporte(alumnos, grupos);
             break;
 
-            // ----- Opcion 8: salir (el ciclo termina porque la opcion es igual a 8) -----
-        case 8:
+        // ----- Opcion 9: guardar automaticamente y salir -----
+        case 9:
+            guardarDatos(alumnos, grupos, maestros, carreras);
             cout << "\nFin del programa.\n";
             break;
 
-            // ----- Cualquier otra opcion -----
+        // ----- Cualquier otra opcion -----
         default:
             cout << "\nOpcion invalida.\n";
         }
 
-    } while (opcion != 8);
+    } while (opcion != 9);
 
     return 0;
 }
